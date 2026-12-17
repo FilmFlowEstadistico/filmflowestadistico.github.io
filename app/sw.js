@@ -1,4 +1,4 @@
-const VERSION='ff-1795628044';
+const VERSION='ff-1797549907';
 const ARCHIVOS=[
   ['app.js','3054fa5f3d7f27d3'],
   ['assets/fondo_bienvenida.jpg','8a31a09a70f6b4cb'],
@@ -18,9 +18,9 @@ const ARCHIVOS=[
   ['py/correo_core.py','bc64451e05f4f8e5'],
   ['py/cruce_core.py','e7656cf2762053a0'],
   ['py/estadistico_core.py','2f2634279083fd7f'],
-  ['py/movil_api.py','e1e9d0179e9b4031'],
+  ['py/movil_api.py','ea02c812bf365da9'],
   ['py/movil_html.py','ae5bc4d7260b15aa'],
-  ['py/registro_core.py','c6782c02dd944553'],
+  ['py/registro_core.py','dd9304f22e6804f3'],
   ['py/registro_diario.py','f765715d350bf62c'],
   ['py/registro_google.py','e921910f6ad783f9'],
   ['py/reporte_core.py','a0cd6369deef2a7c'],
@@ -38,7 +38,7 @@ const ARCHIVOS=[
   ['vendor/pyodide/pyodide.js','b4cb23a53aba19c2'],
   ['vendor/pyodide/pyodide.mjs','04c052c815abb0bf'],
   ['vendor/pyodide/python_stdlib.zip','16611534726e5d8a'],
-  ['version.js','c80b44a673eee0a3'],
+  ['version.js','a9ec08a51d30a456'],
   ['worker.js','eb8792aa2b3bd9ac'],
 ];
 // Al instalar una versión: los archivos con la MISMA huella que en la versión guardada se copian de ella (sin internet); los demás se

@@ -580,6 +580,62 @@ COLOR_DE_CAMARA = {"A": "#E24A38", "B": "#70A6DD", "C": "#FFD60A", "D": "#34C759
 COLOR_DE_SONIDO = "#A2845E"
 
 
+# Colores de más para cuando ya se usaron los de costumbre (proyectos con muchas cámaras): claros y bien distintos entre sí, para que
+# el texto negro de la hoja se siga leyendo. Primero estos, después se inventan (vuelta de tono con el ángulo de oro) sin parecerse a ninguno usado.
+COLORES_EXTRA = ["#30B0C7", "#A4D65E", "#FF9F8A", "#9E7BFF", "#00C7BE", "#FFB340", "#D98CB3", "#7FB8FF", "#C9A227", "#66D4A0",
+                 "#E8A0FF", "#FF6B6B", "#4FC3F7", "#C0CA33", "#FFAB91", "#B39DDB", "#80CBC4", "#F48FB1", "#AED581", "#90A4AE"]
+_PALETA_BASE = ["#E24A38", "#F28C28", "#FFD60A", "#34C759", "#70A6DD", "#5E5CE6", "#BF5AF2", "#FF6FB5", "#A2845E", "#CCCCCC"]
+
+
+def _rgb_tupla(hx):
+    hx = str(hx or "").strip().lstrip("#")
+    return tuple(int(hx[i:i + 2], 16) for i in (0, 2, 4)) if re.fullmatch(r"[0-9A-Fa-f]{6}", hx) else None
+
+
+def distancia_color(a, b):
+    """Qué tan distintos se ven dos colores (fórmula «redmean»: 0 = iguales, ~765 = blanco vs negro). Un color que no se entiende está lejos de todo."""
+    ra, rb = _rgb_tupla(a), _rgb_tupla(b)
+    if not ra or not rb:
+        return 999.0
+    r = (ra[0] + rb[0]) / 2
+    dr, dg, db = ra[0] - rb[0], ra[1] - rb[1], ra[2] - rb[2]
+    return ((2 + r / 256) * dr * dr + 4 * dg * dg + (2 + (255 - r) / 256) * db * db) ** 0.5
+
+
+def colores_nuevos(usados=(), cuantos=6, para_sonido=False):
+    """Colores LIBRES para rollos nuevos: nunca uno que ya use otro rollo y, mientras se pueda, ninguno parecido a uno usado (ni entre ellos).
+    Orden: COLORES_EXTRA, los de costumbre del set (A rojo, B azul…: van después porque son de SU letra), la paleta de la app y, si todo
+    eso ya está usado, colores inventados.
+    El café del sonido se deja para el sonido (a las cámaras solo se les ofrece si no queda nada más). Siempre devuelve `cuantos`."""
+    import colorsys
+    usados = [u.upper() for u in usados if _rgb_tupla(u)]
+    exactos = set(usados)
+    # primero los extra: los de costumbre (A rojo, B azul, C amarillo…) quedan para SU letra, que puede llegar en otro PDF
+    candidatos = ([COLOR_DE_SONIDO] if para_sonido else []) + COLORES_EXTRA + list(COLOR_DE_CAMARA.values()) + _PALETA_BASE
+    for i in range(360):                                  # inventados: tonos repartidos con el ángulo de oro, claros y vivos
+        h = (i * 0.618033988749895) % 1.0
+        l, s = (0.66, 0.70) if i % 3 == 0 else (0.74, 0.62) if i % 3 == 1 else (0.58, 0.72)
+        r, g, b = colorsys.hls_to_rgb(h, l, s)
+        candidatos.append(f"#{round(r * 255):02X}{round(g * 255):02X}{round(b * 255):02X}")
+    vistos, lista = set(), []
+    for c in candidatos:
+        c = c.upper()
+        if c in vistos or c in exactos or (c == COLOR_DE_SONIDO and not para_sonido):
+            continue
+        vistos.add(c)
+        lista.append(c)
+    elegidos = []
+    for minimo in (110, 80, 55, 35, 0):                   # primero bien distintos; si no alcanza, se acepta un poco más parecido
+        for c in lista:
+            if len(elegidos) >= cuantos:
+                return elegidos
+            if c not in elegidos and all(distancia_color(c, o) >= minimo for o in usados + elegidos):
+                elegidos.append(c)
+    if len(elegidos) < cuantos and not para_sonido and COLOR_DE_SONIDO not in exactos and COLOR_DE_SONIDO not in elegidos:
+        elegidos.append(COLOR_DE_SONIDO)
+    return elegidos[:cuantos]
+
+
 def color_sugerido(tipo, letra="", usados=()):
     """El color con que se propone un rollo nuevo: el de su letra según la costumbre del set (A rojo, B azul, C amarillo, D verde…),
     café para el sonido. '' si ese color ya lo usa otro rollo del proyecto o no hay costumbre (la app ofrece entonces el primero libre)."""
@@ -748,6 +804,13 @@ def hms(seg):
 
 
 FOLDER_DIA = re.compile(r"(\d{8})_(?:DAY|D[IÍ]A)[_ ]?(\d{1,4})(?:_U(\d+))?", re.IGNORECASE)          # también «Day0001» (4 cifras, NM)          # 20261010_Day005, 20260930_DAY036, 20260805_DIA_09
+# Carpeta escrita a mano con espacios o guiones entre la fecha y el día (STRY 16/12/2026: «20261216 _Day014»; también «20261216 Day014»,
+# «20261216-DAY_014», «20261216 _Day014 _U2»). Solo espacios/tabs (nunca un salto de línea) y el día no puede seguir con otra cifra.
+FOLDER_DIA_FLEX = re.compile(r"(?<!\d)(\d{8})[ \t]*[_\-]?[ \t]*(?:DAY|D[IÍ]A)[ \t]*[_\-]?[ \t]*(\d{1,4})(?!\d)(?:[ \t]*[_\-][ \t]*U(\d+))?",
+                             re.IGNORECASE)
+# El día suelto en la caja «Bin/Folder» del reporte (sin fecha al lado: «STRY_Day014», «Day 14»): la fecha sale de «Shooting Date»
+CAJA_CARPETA = re.compile(r"^[ \t]*(\S(?:.*?\S)?)(?:[ \t]{2,}.*)?\n[ \t]*Bin/Folder\b", re.M)
+DIA_EN_CARPETA = re.compile(r"(?<![A-Za-z])(?:DAY|D[IÍ]A)[ \t]*[_\-]?[ \t]*(\d{1,4})(?!\d)(?:[ \t]*[_\-][ \t]*U(\d+))?", re.IGNORECASE)
 # Reportes cuya carpeta no trae el día («Camera_Media»): la fecha y el día están en la fila «20260817  083  …» sobre los rótulos «Shooting Date  Shooting Day»
 FECHA_DIA_TABLA_DMY = re.compile(r"^\s*(\d{1,2})/(\d{1,2})/(\d{2,4})\s+(\d{1,4})\b.*\n\s*Shooting\s+Date\s+Shooting\s+Day", re.M)
 # Solo la fecha («20261103  SAMIR …» sobre «Shooting Date  Director …»): reportes de sonido sin número de día
@@ -865,11 +928,40 @@ def totales_del_reporte(texto):
     return salida
 
 
+def _carpeta_flexible(texto):
+    """Día y fecha de una carpeta escrita a mano con espacios o guiones («20261216 _Day014», «20261216-DAY_014 _U2») o con el día
+    suelto en la caja «Bin/Folder» («STRY_Day014»: la fecha sale de «Shooting Date»). Devuelve algo con .group(1)=AAAAMMDD,
+    .group(2)=día y .group(3)=unidad (o None), igual que FOLDER_DIA; None si no hay nada seguro. Solo se usa cuando FOLDER_DIA no encontró nada."""
+    caja = CAJA_CARPETA.search(texto)
+    caja = caja.group(1) if caja else ""
+    for donde in (caja, texto):
+        f = FOLDER_DIA_FLEX.search(donde)
+        if f:
+            try:
+                datetime.strptime(f.group(1), "%Y%m%d")
+                return f
+            except ValueError:
+                pass
+    d = DIA_EN_CARPETA.search(caja)
+    if not d:
+        return None
+    fs = re.search(r"Shooting\s+Date:\s*(\d{4})-(\d{2})-(\d{2})", texto) or FECHA_SOLA.search(texto)
+    if not fs:
+        return None
+    try:
+        datetime(int(fs.group(1)), int(fs.group(2)), int(fs.group(3)))
+    except ValueError:
+        return None
+    return re.match(r"(\d{8})_(\d+)(?:_U(\d+))?", f"{fs.group(1)}{fs.group(2)}{fs.group(3)}_{int(d.group(1))}" + (f"_U{d.group(2)}" if d.group(2) else ""))
+
+
 def leer_reporte(ruta, texto=None):
     """Lee el PDF: día, fecha y los BIN (clips, duración en segundos, GB).
     También devuelve `sin_leer`: las líneas de la tabla de BIN que no pudo entender."""
     texto = _unir_nombres_partidos((texto if texto is not None else rd.texto_del_pdf(ruta)).translate(GUION_PDF))
     m = FOLDER_DIA.search(texto) or FOLDER_DIA.search(Path(ruta).name)
+    if not m:                                          # carpeta con espacios/guiones: «20261216 _Day014» (STRY)
+        m = _carpeta_flexible(texto) or FOLDER_DIA_FLEX.search(Path(ruta).name)
     dia_de_carpeta = bool(m)                           # el día viene en la carpeta (20261009_DAY051): no se busca la fila por fecha
     if not m:
         t_ = FECHA_DIA_TABLA.search(texto)
@@ -2416,7 +2508,10 @@ def rollo_nuevo_sugerido(cfg, reporte, valores=None):
             base["rental"] = rental
         if modelo:
             base["modelo"] = modelo
-    color = color_sugerido("sonido" if (tipo == "sonido" or es_audio) else tipo, letra, [g.get("color") for g in cfg["grupos"]])
+    usados_ = [g.get("color") for g in cfg["grupos"]]
+    color = color_sugerido("sonido" if (tipo == "sonido" or es_audio) else tipo, letra, usados_)
+    if not color:                                      # su color de costumbre ya lo tiene otro rollo (o no hay costumbre): uno NUEVO y libre
+        color = (colores_nuevos(usados_, 1, para_sonido=(tipo == "sonido" or es_audio)) or [""])[0]
     if color:
         base["color"] = color                          # A rojo, B azul, C amarillo, D verde… (se puede cambiar en el formulario)
     idx_cam = [i for i, g in enumerate(cfg["grupos"]) if not grupo_es_sonido(g)]

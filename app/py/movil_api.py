@@ -1254,9 +1254,15 @@ def html_formulario_rollo(f):
     mag = base.get("ciclo_mag") or rc.MAG_POR_TIPO.get(tipo) or 6
     usados = {u.upper() for u in f.get("usados", []) if u}
     color = base.get("color", "")
-    if "color" not in base:
-        libres = [c for c in tema.PALETA_ROLLOS if c.upper() not in usados]
-        color = (libres or tema.PALETA_ROLLOS)[0]
+    # la paleta de siempre + colores NUEVOS libres: aunque ya se usaron todos los de la paleta, siempre hay colores para elegir
+    paleta = list(tema.PALETA_ROLLOS)
+    nuevos = [c for c in rc.colores_nuevos(usados | {color.upper()} if color else usados, 6, para_sonido=(tipo == "sonido"))
+              if c.upper() not in {x.upper() for x in paleta}]
+    libres_paleta = [c for c in paleta if c.upper() not in usados]
+    paleta += nuevos[:max(2, 6 - len(libres_paleta))]
+    if "color" not in base or (color and color.upper() in usados):
+        libres = [c for c in paleta if c.upper() not in usados]
+        color = (libres or paleta)[0]
     nombres_pos = f.get("nombres_posicion")
     s = f'<form class="formulario" {a(f["accion"], **f.get("datos", {}))} data-ev="submit">'
     s += f'<h3>{esc(f["titulo"])}</h3>'
@@ -1298,12 +1304,12 @@ def html_formulario_rollo(f):
     s += (f'<label>Tarjetas (# Mag)<input name="mag" type="number" min="1" max="30" value="{mag}"></label>'
           f'<label class="casilla"><input type="checkbox" name="sin_mag" {"checked" if sin_mag else ""}><span class="caja"></span><span class="txt">No lleva # Mag</span></label>')
     s += '<label>Color en la hoja</label><div class="colores">'
-    for hx in tema.PALETA_ROLLOS:
+    for hx in paleta:
         ocupado = hx.upper() in usados
         s += (f'<label class="color {"ocupado" if ocupado else ""}"><input type="radio" name="color" value="{hx}" {"checked" if hx.upper() == color.upper() else ""}>'
               f'<span style="background:{hx}">{"✕" if ocupado else ""}</span></label>')
     s += (f'<label class="color"><input type="radio" name="color" value="" {"checked" if not color else ""}><span class="hoja-color">El de la hoja</span></label></div>')
-    s += f'<label>Otro color (#RRGGBB)<input name="color_otro" value="{esc(color if color and color.upper() not in {c.upper() for c in tema.PALETA_ROLLOS} else "")}" placeholder="#E24A38"></label>'
+    s += f'<label>Otro color (#RRGGBB)<input name="color_otro" value="{esc(color if color and color.upper() not in {c.upper() for c in paleta} else "")}" placeholder="#E24A38"></label>'
     s += (f'<div class="botones"><button type="button" class="btn" {a("cancelar_formulario")}>Cancelar</button>'
           f'<button type="submit" class="btn acento">Guardar</button></div></form>')
     return s
