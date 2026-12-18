@@ -1157,6 +1157,7 @@ document.addEventListener("change", async (e) => {
   if (t.matches('input.sw[data-sec]')) { prenderSeccion(t.dataset.sec, t.checked); api("reporte_seccion", { id: t.dataset.sec, valor: t.checked }); return; }
   if (t.matches('input[type="checkbox"][data-a]')) { mostrar(await api(t.dataset.a, { ...JSON.parse(t.dataset.p || "{}"), valor: t.checked })); return; }
   if (t.matches('[data-form="tipo"]')) alternarTipo(t.closest("form"));
+  if (t.matches('input[name="color"]')) { const o = t.form && t.form.querySelector('input[name="color_otro"]'); if (o) o.value = ""; }
   if (t.id === "correo-asunto") api("correo_prefijo", { asunto: t.value });
 });
 document.addEventListener("submit", async (e) => {

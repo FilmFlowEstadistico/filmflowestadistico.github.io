@@ -1,1 +1,1 @@
-self.FF_VERSION={id:'ff-1797549907',app:'1.1.39',fecha:'17/12/2026 18:25'};
+self.FF_VERSION={id:'ff-1797555238',app:'1.1.40',fecha:'18/12/2026 00:53'};

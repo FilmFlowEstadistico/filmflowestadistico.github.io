@@ -1260,6 +1260,9 @@ def html_formulario_rollo(f):
               if c.upper() not in {x.upper() for x in paleta}]
     libres_paleta = [c for c in paleta if c.upper() not in usados]
     paleta += nuevos[:max(2, 6 - len(libres_paleta))]
+    # el color que el rollo YA tiene sale como un círculo más (marcado): así «Otro color» queda vacío y tocar otro círculo sí lo cambia
+    if color and color.upper() not in {x.upper() for x in paleta}:
+        paleta.insert(0, color.upper())
     if "color" not in base or (color and color.upper() in usados):
         libres = [c for c in paleta if c.upper() not in usados]
         color = (libres or paleta)[0]
@@ -1306,10 +1309,13 @@ def html_formulario_rollo(f):
     s += '<label>Color en la hoja</label><div class="colores">'
     for hx in paleta:
         ocupado = hx.upper() in usados
-        s += (f'<label class="color {"ocupado" if ocupado else ""}"><input type="radio" name="color" value="{hx}" {"checked" if hx.upper() == color.upper() else ""}>'
+        quien = ", ".join(f.get("usados_por", {}).get(hx.upper(), [])) if ocupado else ""
+        s += (f'<label class="color {"ocupado" if ocupado else ""}" title="{esc(("Ya lo usa " + quien) if quien else ("Ya lo usa otro rollo" if ocupado else "Libre"))}">'
+              f'<input type="radio" name="color" value="{hx}" {"checked" if hx.upper() == color.upper() else ""}>'
               f'<span style="background:{hx}">{"✕" if ocupado else ""}</span></label>')
     s += (f'<label class="color"><input type="radio" name="color" value="" {"checked" if not color else ""}><span class="hoja-color">El de la hoja</span></label></div>')
-    s += f'<label>Otro color (#RRGGBB)<input name="color_otro" value="{esc(color if color and color.upper() not in {c.upper() for c in paleta} else "")}" placeholder="#E24A38"></label>'
+    s += '<p class="nota">Los que tienen ✕ ya los usa otro rollo: también puedes elegirlos (por ejemplo para cambiar colores entre dos cámaras).</p>'
+    s += '<label>Otro color (#RRGGBB)<input name="color_otro" value="" placeholder="#E24A38"></label>'
     s += (f'<div class="botones"><button type="button" class="btn" {a("cancelar_formulario")}>Cancelar</button>'
           f'<button type="submit" class="btn acento">Guardar</button></div></form>')
     return s
@@ -1344,8 +1350,6 @@ def leer_formulario_rollo(p, f):
     if color and not re.fullmatch(r"#[0-9A-F]{6}", color.upper()):
         return None, "Ese color no es válido. Debe verse así: #E24A38 (6 letras o números)."
     color = color.upper()
-    if color and color in {u.upper() for u in f.get("usados", []) if u}:
-        return None, "Ese color ya lo tienes aplicado a otro rollo. Elige otro color (los que tienen ✕ ya están usados)."
     repetidos = rc.patrones_repetidos(patrones, f.get("patrones_usados", []), tipo, nombre)
     if repetidos:
         return None, f"Ya tienes un rollo que reconoce «{repetidos[0]}». Edítalo en lugar de agregar otro."
@@ -1423,7 +1427,7 @@ def _resolver_sin_reconocer(cfg, reporte, nuevos, valores=None):
              + "Complétalo para agregarlo: después te muestro cómo quedaría en la hoja antes de escribir.")
     return {"accion": "guardar_rollo_nuevo", "titulo": "Apareció un rollo nuevo en el PDF", "base": sug["base"], "ayuda": ayuda,
             "nombres_posicion": [g["nombre"] for g in cfg["grupos"]], "pos_camara": sug["pos_camara"],
-            "usados": [g["color"] for g in cfg["grupos"]], "patrones_usados": rc.patrones_en_uso(cfg),
+            "usados": [g["color"] for g in cfg["grupos"]], "usados_por": _usados_por(cfg), "patrones_usados": rc.patrones_en_uso(cfg),
             "datos": {"nombre_bin": sug["nombre_bin"], "es_audio": sug["es_audio"], "cam": sug["cam"], "ejemplos": sug["ejemplos"]}}
 
 
@@ -2546,9 +2550,18 @@ def agregar_rollo(p):
     idx_cam = [i for i, g in enumerate(cfg["grupos"]) if rc.letra_de_camara(g["patrones"])]
     E["formulario"] = {"accion": "guardar_rollo", "titulo": "Agregar rollo nuevo", "base": {"tipo": "camara"}, "nombres_posicion": [g["nombre"] for g in cfg["grupos"]],
                        "pos_camara": (idx_cam[-1] + 1) if idx_cam else 0, "usados": [g["color"] for g in cfg["grupos"]],
-                       "patrones_usados": rc.patrones_en_uso(cfg), "datos": {}}
+                       "usados_por": _usados_por(cfg), "patrones_usados": rc.patrones_en_uso(cfg), "datos": {}}
     E["pagina_form"] = "ajustes"
     return {"ir": "ajustes", "recargar": True}
+
+
+def _usados_por(cfg, menos=None):
+    """{color: [nombres de los rollos que lo usan]} (para decir en cada círculo quién ya lo tiene)."""
+    d = {}
+    for j, g in enumerate(cfg["grupos"]):
+        if j != menos and g.get("color"):
+            d.setdefault(g["color"].upper(), []).append(g.get("nombre", ""))
+    return d
 
 
 def editar_rollo(p):
@@ -2558,7 +2571,7 @@ def editar_rollo(p):
         return pagina_ajustes()
     E["formulario"] = {"accion": "guardar_rollo", "titulo": "Editar «" + cfg["grupos"][i]["nombre"] + "»", "base": _base_de_rollo(cfg["grupos"][i]),
                        "usados": [g["color"] for j, g in enumerate(cfg["grupos"]) if j != i],
-                       "patrones_usados": rc.patrones_en_uso(cfg, i), "datos": {"id": p["id"]}}
+                       "usados_por": _usados_por(cfg, i), "patrones_usados": rc.patrones_en_uso(cfg, i), "datos": {"id": p["id"]}}
     E["pagina_form"] = "ajustes"
     return {"ir": "ajustes", "recargar": True}
 
